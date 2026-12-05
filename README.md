@@ -24,7 +24,8 @@ For Expo Go on a physical phone, use the computer's LAN address in `EXPO_PUBLIC_
 ## Test a lobby
 
 - **Create Lobby:** enter a username and share the displayed six-digit code. A second device can use **Join Lobby** with its own username. The form suggests a random two-word username, such as `shy tortoise`, which you can edit. Usernames are unique within a lobby, ignoring case.
-- **Developer Mode:** in a development build or Expo Go connected to local Convex, open **Developer Mode** from the Game menu and choose **Create Test Lobby**. Four labeled bots join one by one through the same Convex roster logic as real players. Bots don't join normal lobbies or take other actions.
-- **Game Menu** keeps your seat. The app resumes your most recent lobby when reopened on the same installation and backend. Changing devices or clearing app data does not recover it. Starting the game and assigning roles are not implemented yet.
+- **Game Settings:** open it from the lobby to view the expected roster, roles, and voting rules. The organizer can edit them; other players see them read-only. Edit [the role recommendations](shared/role-recommendations.ts) by exact player count.
+- **Developer Mode:** in a development build or Expo Go connected to local Convex, open **Developer Mode** from the Game menu and choose **Create Test Lobby**. Choose how many simulated players to add (five by default). They join one at a time and count toward the roster. They don't join normal lobbies or take other actions.
+- **Back from the Lobby** asks you to confirm before giving up your seat. If the organizer confirms, the lobby ends for everyone. Rules and app Settings do not affect your seat. Reopening the app returns to your lobby if the seat still exists on the same installation and backend. Changing devices or clearing app data does not recover it. Starting the game and assigning roles are not implemented yet.
 
 Run `npm test` for the Convex lobby tests and `npm run typecheck` for TypeScript checks.

@@ -6,9 +6,13 @@ See [GLOSSARY.md](../GLOSSARY.md) for game terms.
 
 ## 1. Lobby and roles
 
-- The organizer creates a lobby and shares a six-digit join code. No account is required: players choose a username, which must be unique within the lobby ignoring case. The roster updates as players join. The app remembers the most recent seat on that installation; the join code cannot reclaim a seat. Returning to the Game menu does not remove the player from the roster.
-- Everyone joins before the organizer starts the game. Starting locks the roster and settings and assigns roles privately. There are no late joins or player removals in the first version.
-- Each game has exactly one Psychopath, one or more Minions, and enough Normies to outnumber the Psychopath and Minions combined. The organizer chooses the Minion count, which defaults to one. The smallest valid roster is five: one Psychopath, one Minion, and three Normies.
+- The organizer creates a lobby and shares a six-digit join code. No account is required: players choose a username, which must be unique within the lobby ignoring case. The roster updates as players join. The app reopens the Lobby automatically if the saved seat still exists; the join code cannot reclaim a seat. Opening Rules or app Settings does not give up the seat.
+- Back from the Lobby asks for confirmation. Confirming as a player gives up their seat and removes them from the roster. They can join again with the code as a new player. Confirming as the organizer ends the Lobby immediately, invalidates its code, and removes all seats. Players see a notice on the Game Menu; if they are reading Rules or app Settings, they stay on that page until they return to Game. Back from Game Settings to the Lobby does not affect the seat.
+- The organizer sets the Expected Player Count separately from the joined roster. It defaults to six and cannot be lower than four. Players can still join above the expected count. Start requires an exact match: if 11 join a Lobby that expects 10, the organizer must update the expected count to 11 before starting.
+- Each game has exactly one Psychopath, zero or more Minions, and enough Normies to outnumber the Psychopath and Minions combined. The organizer chooses the Minion count, which defaults to one. Normies fill the remaining seats. At four players, only zero Minions is valid; three Minions need at least nine players. Specialized Minions, Normies with powers, and Neutral roles are outside this version.
+- The organizer can save a temporarily invalid role split while setting up. The Lobby explains the balance error and Start remains blocked until the split is valid and the joined count matches the expected count. The role breakdown shows role recommendations for the exact expected count. The [editable config](../shared/role-recommendations.ts) can set each role independently at each player count, with explicit defaults for unlisted values. Minions currently default to two, with zero recommended at 4 and 5 players and one at 6 and 7. Recommendations never override the organizer's choice or block Start on their own.
+- Starting locks the roster, Expected Player Count, Minion count, and ballot visibility, and assigns roles privately. There are no joins or player removals after Start in the first version.
+- In local Developer Mode only, the organizer chooses a simulated player count when creating a Test Lobby. It defaults to five, can be zero, and cannot be edited after creation. Simulated players join one at a time and count toward the expected roster just like other players; scheduled joins cannot add players after Start.
 - The Psychopath and Minions see their own roles and who their teammates are. Normies see only their own role. The organizer can play; managing the game does not grant extra role knowledge.
 
 ## 2. Kills, death, and Targets
@@ -22,9 +26,9 @@ See [GLOSSARY.md](../GLOSSARY.md) for game terms.
 
 ## 3. Calling and opening a Voting Session
 
-- Any player can call for a Voting Session. It opens once enough players confirm availability. By default everyone must confirm, including Dead Players; a setting can permit a specified number to be unavailable. With 12 players and an allowance of two, 10 confirmations suffice.
+- Any player can call for a Voting Session. It opens once enough players confirm availability. By default everyone must confirm, including Dead Players; a setting can permit a specified number to be unavailable, up to the player count minus one. At least one player must confirm. With 12 players and an allowance of two, 10 confirmations suffice.
 - While confirmations are pending, no deaths are revealed and Kills can still happen. Once the session opens, reveal the living/dead roster and pause Kills until the session ends. That roster determines who can be nominated and who can vote. Being unavailable does not remove a living player from the Majority calculation.
-- After a session ends, even if no one was exiled, a cooldown must pass before another session can be called. The first session has no cooldown.
+- After a session ends, even if no one was exiled, apply the configured cooldown before another session can be called. A cooldown of zero allows the next call immediately. The first session has no cooldown.
 
 ## 4. Nominations, ballots, and Exile
 
@@ -34,17 +38,23 @@ See [GLOSSARY.md](../GLOSSARY.md) for game terms.
 4. After each ballot, open the follow-up nomination window unless all living players have already been nominated, in which case the session ends immediately. If an initial or follow-up nomination window expires without another Nomination, the session ends.
 5. On session close, exile only the unique nominee with the highest qualifying vote count. If nobody qualifies or two or more nominees tie for the highest qualifying count, nobody is exiled. For example, with eight living players, counts of four and five exile the nominee with five; counts of five and five exile neither.
 
-### Configurable defaults
+### Game Settings
 
-| Setting | Default |
-| --- | --- |
-| Minion count | 1 |
-| Players allowed to be unavailable | 0 |
-| Initial nomination window | 5 minutes |
-| Ballot window | 2 minutes |
-| Follow-up nomination window | 1 minute |
-| Ballot visibility | Anonymous |
-| Cooldown between Voting Sessions | 1 hour |
+Game Settings apply only to the current game. Everyone in the game can view them from the Lobby or active Game screen; only the organizer can edit them. The role breakdown shows counts, never assignments. App Settings are separate.
+
+| Setting | Default | Choices | Editable after Start |
+| --- | --- | --- | --- |
+| Expected Player Count | 6 | Whole numbers, at least 4 | No |
+| Minion count | 1 | Whole numbers, zero or more; the role balance rule applies at Start | No |
+| Players allowed to be unavailable | 0 | 0 through player count minus 1 | Between Voting Sessions |
+| Initial nomination window | 5 minutes | 1, 2, 5, or 10 minutes | Between Voting Sessions |
+| Ballot window | 2 minutes | 30 seconds, 1, 2, or 5 minutes | Between Voting Sessions |
+| Follow-up nomination window | 1 minute | 15 or 30 seconds, 1 or 2 minutes | Between Voting Sessions |
+| Ballot visibility | Anonymous | Anonymous or Public | No |
+| Cooldown between Voting Sessions | 1 hour | None, 5 or 15 minutes, 1, 4, or 24 hours | Between Voting Sessions |
+| Simulated player count (local Test Lobby only) | 5 | Whole numbers, zero or more | No; set at creation only |
+
+“Between Voting Sessions” means no call is pending and no session is open. Changes apply to the next call or timer, not one already underway. In particular, editing the cooldown while waiting does not change the existing deadline; the new duration applies after the next session ends. Show a short, non-blocking in-game notice when a rule changes, including when it takes effect. No push notification or player acknowledgment is required.
 
 ## 5. Win conditions and final reveal
 

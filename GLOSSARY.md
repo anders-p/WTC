@@ -7,6 +7,12 @@ An in-person social deduction game with a companion app for roles, game state, a
 **Lobby**:
 The pre-game space where the organizer and players gather before the game starts. Players join with a code shared by the organizer.
 
+**Game Settings**:
+The configurable rules for one game, set in its **Lobby** and, where allowed, changed during play. They do not carry over to another game.
+
+**Expected Player Count**:
+The total number of players the organizer plans for in the **Lobby**. The roster must match this count to start the game, but more players can join before it starts.
+
 **Psychopath**:
 The hidden role that wins when no **Normies** remain alive or when the **Psychopath** is one of the last two living players.
 

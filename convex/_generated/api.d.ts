@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as gameSettings from "../gameSettings.js";
 import type * as lobbies from "../lobbies.js";
 
 import type {
@@ -17,6 +18,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  gameSettings: typeof gameSettings;
   lobbies: typeof lobbies;
 }>;
 

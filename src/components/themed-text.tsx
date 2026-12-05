@@ -9,7 +9,7 @@ export function ThemedText({
   ...props
 }: TextProps & {
   variant?: keyof typeof type;
-  tone?: 'ink' | 'muted' | 'accent' | 'ornament' | 'disabledInk';
+  tone?: 'ink' | 'muted' | 'accent' | 'ornament' | 'disabledInk' | 'danger';
 }) {
   const { colors } = useAppAppearance();
   return <Text {...props} style={[type[variant], { color: colors[tone] }, style]} />;

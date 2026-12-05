@@ -6,11 +6,11 @@ import { Page } from './page';
 import { ThemedText } from './themed-text';
 import { radius, space } from '@/theme';
 
-export function GameMenu({ onCreate, onJoin, onTest, onResume }: {
+export function GameMenu({ onCreate, onJoin, onTest, notice }: {
   onCreate?: () => void;
   onJoin?: () => void;
   onTest?: () => void;
-  onResume?: () => void;
+  notice?: string;
 }) {
   const { colors } = useAppAppearance();
 
@@ -43,8 +43,8 @@ export function GameMenu({ onCreate, onJoin, onTest, onResume }: {
         </ThemedText>
       </View>
       <View style={{ gap: space.compact }}>
-        {onResume && <LobbyButton label="Resume Lobby" onPress={onResume} primary />}
-        <LobbyButton label="Create Lobby" icon="create" primary={!onResume} disabled={!onCreate} onPress={() => onCreate?.()} />
+        {notice && <ThemedText accessibilityRole="alert" accessibilityLiveRegion="polite">{notice}</ThemedText>}
+        <LobbyButton label="Create Lobby" icon="create" primary disabled={!onCreate} onPress={() => onCreate?.()} />
         <LobbyButton label="Join Lobby" icon="join" disabled={!onJoin} onPress={() => onJoin?.()} />
         {onTest && <LobbyButton label="Developer Mode" onPress={onTest} />}
         {!onCreate && <ThemedText tone="muted">Lobby play requires a Convex connection.</ThemedText>}

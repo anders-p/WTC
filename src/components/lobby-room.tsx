@@ -1,7 +1,9 @@
-import { usePaginatedQuery, useQuery } from 'convex/react';
+import { usePaginatedQuery } from 'convex/react';
+import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { api } from '../../convex/_generated/api';
+import { minimumPlayersForRoleBalance } from '../../shared/game-settings';
 import { AppIcon } from './app-icon';
 import { useAppAppearance } from './appearance-provider';
 import { LobbyButton } from './lobby-button';
@@ -12,14 +14,14 @@ import { layout, radius, space, type } from '@/theme';
 
 const pageSize = 20;
 
-export function LobbyRoom({ seatToken, notSaved, onBack, onForget }: {
+export function LobbyRoom({ seatToken, lobby, notSaved, leaveError, onSettings }: {
   seatToken: string;
+  lobby: NonNullable<FunctionReturnType<typeof api.lobbies.get>> | undefined;
   notSaved: boolean;
-  onBack: () => void;
-  onForget: () => void;
+  leaveError?: string;
+  onSettings: () => void;
 }) {
   const { colors } = useAppAppearance();
-  const lobby = useQuery(api.lobbies.get, { seatToken });
   const { results, status, loadMore } = usePaginatedQuery(
     api.lobbies.roster, lobby ? { seatToken } : 'skip', { initialNumItems: pageSize },
   );
@@ -36,9 +38,9 @@ export function LobbyRoom({ seatToken, notSaved, onBack, onForget }: {
 
   return (
     <Page>
-      <ThemedText variant="title" accessibilityRole="header">{lobby?.test ? 'Test Lobby' : 'Lobby'}</ThemedText>
+      <ThemedText variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>{lobby?.test ? 'Test Lobby' : 'Lobby'}</ThemedText>
       {lobby === undefined && <ThemedText accessibilityLiveRegion="polite">Connecting to the lobby…</ThemedText>}
-      {lobby === null && <ThemedText>This seat is no longer available. Create or join another lobby.</ThemedText>}
+      {leaveError && <ThemedText tone="danger" accessibilityRole="alert">{leaveError}</ThemedText>}
       {lobby && (
         <>
           <View style={{ gap: space.xs }}>
@@ -67,13 +69,20 @@ export function LobbyRoom({ seatToken, notSaved, onBack, onForget }: {
           {notSaved && <ThemedText accessibilityRole="alert">This device couldn’t save your seat. Reopening the app won’t restore it.</ThemedText>}
           <LobbyRosterCard
             players={results}
+            joinedCount={lobby.playerCount}
+            expectedCount={lobby.settings.expectedPlayerCount}
             viewerId={lobby.viewerId}
             loading={status === 'LoadingFirstPage' ? 'initial' : status === 'LoadingMore' ? 'more' : false}
             onLoadMore={status === 'CanLoadMore' || status === 'LoadingMore' ? () => loadMore(pageSize) : undefined}
           />
+          <View style={{ gap: space.sm }}>
+            {lobby.settings.expectedPlayerCount < minimumPlayersForRoleBalance(lobby.settings) && (
+              <ThemedText tone="danger">The role split needs attention in Game Settings.</ThemedText>
+            )}
+            <LobbyButton label="Game Settings" icon="settings" onPress={onSettings} />
+          </View>
         </>
       )}
-      <LobbyButton label="Game Menu" onPress={lobby === null ? onForget : onBack} />
     </Page>
   );
 }
