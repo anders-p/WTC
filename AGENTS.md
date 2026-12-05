@@ -10,4 +10,8 @@ Use the default triage vocabulary. See `docs/agents/triage-labels.md` when assig
 
 ### Domain docs
 
-This repo uses a single-context layout. See `docs/agents/domain.md` before exploring the codebase or making domain decisions.
+This repo uses a single-context layout. See `docs/agents/domain.md` before exploring the codebase or making domain decisions. Follow `docs/core-spec.md` for gameplay and information boundaries.
+
+## React components
+
+One React component per file. Keep components focused and reuse them where they fit; add props only for current needs.
