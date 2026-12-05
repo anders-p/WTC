@@ -3,6 +3,11 @@
     "name": "Within the Collective",
     "slug": "within-the-collective",
     "scheme": "wtc",
-    "plugins": ["expo-router"]
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-status-bar"
+    ]
   }
 }

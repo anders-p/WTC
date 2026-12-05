@@ -1,6 +1,8 @@
 # Within the Collective
 
-An Expo companion app for iOS and Android. Routes live in `src/app/`; the Convex backend lives in `convex/`. The app does not connect to Convex yet.
+An Expo companion app for iOS and Android. The app opens to the Game start menu, with Rules and appearance Settings in the drawer. Create Lobby and Join Lobby are disabled for now; the app does not connect to Convex yet.
+
+Routes live in `src/app/`, the Convex backend lives in `convex/`, and the [app design guide](docs/app-design.md) describes the visual style and navigation.
 
 ## Run the app
 
