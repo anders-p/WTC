@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "Within the Collective",
+    "slug": "within-the-collective",
+    "scheme": "wtc",
+    "plugins": ["expo-router"]
+  }
+}
