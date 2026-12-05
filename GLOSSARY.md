@@ -4,6 +4,9 @@ An in-person social deduction game with a companion app for roles, game state, a
 
 ## Language
 
+**Lobby**:
+The pre-game space where the organizer and players gather before the game starts. Players join with a code shared by the organizer.
+
 **Psychopath**:
 The hidden role that wins when no **Normies** remain alive or when the **Psychopath** is one of the last two living players.
 

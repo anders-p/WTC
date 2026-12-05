@@ -10,6 +10,7 @@ const symbols = {
   settings: { ios: 'gearshape', android: 'settings', web: 'settings' },
   create: { ios: 'plus', android: 'add', web: 'add' },
   join: { ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' },
+  share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
   kills: { ios: 'moon', android: 'dark_mode', web: 'dark_mode' },
   voting: { ios: 'checkmark.circle', android: 'how_to_vote', web: 'how_to_vote' },
   exile: { ios: 'door.left.hand.open', android: 'logout', web: 'logout' },

@@ -6,7 +6,8 @@ See [GLOSSARY.md](../GLOSSARY.md) for game terms.
 
 ## 1. Lobby and roles
 
-- The organizer creates a lobby and shares a join code. Everyone joins before the organizer starts the game. Starting locks the roster and settings and assigns roles privately. There are no late joins or player removals in the first version.
+- The organizer creates a lobby and shares a six-digit join code. No account is required: players choose a username, which must be unique within the lobby ignoring case. The roster updates as players join. The app remembers the most recent seat on that installation; the join code cannot reclaim a seat. Returning to the Game menu does not remove the player from the roster.
+- Everyone joins before the organizer starts the game. Starting locks the roster and settings and assigns roles privately. There are no late joins or player removals in the first version.
 - Each game has exactly one Psychopath, one or more Minions, and enough Normies to outnumber the Psychopath and Minions combined. The organizer chooses the Minion count, which defaults to one. The smallest valid roster is five: one Psychopath, one Minion, and three Normies.
 - The Psychopath and Minions see their own roles and who their teammates are. Normies see only their own role. The organizer can play; managing the game does not grant extra role knowledge.
 
