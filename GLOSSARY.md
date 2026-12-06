@@ -22,6 +22,9 @@ A player who helps protect the **Psychopath** and shares their win or loss, even
 **Normie**:
 A player on the majority team. When the **Psychopath** is removed by **Exile**, all **Normies**, living or dead, win and the game ends.
 
+**Suspicion**:
+A player’s private guess about another seat’s role. It is not a role assignment and is never shared with the other players.
+
 **Kill**:
 An in-person game action by the **Psychopath**, distinct from voting a player out. The **Psychopath** records it afterward; only the killed player is notified at that point.
 

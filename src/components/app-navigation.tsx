@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { space, type } from '@/theme';
 import { AppDrawer, type AppSection } from './app-drawer';
 import { useAppAppearance } from './appearance-provider';
+import { BackButton } from './back-button';
 import { MenuButton } from './menu-button';
 
 export function AppNavigation({ lobbiesEnabled = false }: { lobbiesEnabled?: boolean }) {
@@ -25,8 +26,6 @@ export function AppNavigation({ lobbiesEnabled = false }: { lobbiesEnabled?: boo
     else router.push(section);
   }
 
-  const openDrawer = () => <MenuButton onPress={() => setDrawerOpen(true)} />;
-
   return (
     <ThemeProvider value={{
       ...baseTheme,
@@ -40,21 +39,23 @@ export function AppNavigation({ lobbiesEnabled = false }: { lobbiesEnabled?: boo
       },
     }}>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{
+      <Stack screenOptions={({ navigation }) => ({
         animation: 'none',
-        headerBackButtonDisplayMode: 'minimal',
+        headerBackVisible: false,
+        headerLeft: () => <View style={{ marginRight: space.xs }}><MenuButton onPress={() => setDrawerOpen(true)} /></View>,
+        headerRight: ({ canGoBack }) => canGoBack ? <BackButton onPress={navigation.goBack} /> : null,
         headerStyle: { backgroundColor: colors.background },
         headerTitleStyle: { color: colors.ink, ...type.label },
         contentStyle: { backgroundColor: colors.background },
-      }}>
-        <Stack.Screen name="index" options={{ title: 'Game', headerLeft: () => <View style={{ marginRight: space.xs }}>{openDrawer()}</View> }} />
+      })}>
+        <Stack.Screen name="index" options={{ title: 'Game' }} />
         <Stack.Protected guard={lobbiesEnabled}>
           <Stack.Screen name="lobby-form" options={{ title: 'Game' }} />
-          <Stack.Screen name="lobby" options={{ title: 'Lobby', headerRight: openDrawer }} />
+          <Stack.Screen name="lobby" options={{ title: 'Lobby' }} />
           <Stack.Screen name="game-settings" options={{ title: 'Game Settings' }} />
         </Stack.Protected>
-        <Stack.Screen name="rules" options={{ title: 'Rules', headerRight: openDrawer }} />
-        <Stack.Screen name="settings" options={{ title: 'Settings', headerRight: openDrawer }} />
+        <Stack.Screen name="rules" options={{ title: 'Rules' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>
       {drawerOpen && <AppDrawer currentPath={appPage ? path : '/'} onSelect={selectSection} onClose={() => setDrawerOpen(false)} />}
     </ThemeProvider>

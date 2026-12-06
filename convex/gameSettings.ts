@@ -1,6 +1,8 @@
 import { ConvexError, v } from 'convex/values';
 import { minimumPlayers, timerPresets, type GameSettings } from '../shared/game-settings';
 
+export const roleValidator = v.union(v.literal('psychopath'), v.literal('minion'), v.literal('normie'));
+
 export const gameSettingsValidator = v.object({
   expectedPlayerCount: v.number(),
   minionCount: v.number(),

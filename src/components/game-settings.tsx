@@ -28,8 +28,10 @@ function duration(seconds: number) {
   return seconds === 3600 ? '1 hour' : `${seconds / 3600} hours`;
 }
 
-export function GameSettings({ settings, onComplete, onSave }: {
+export function GameSettings({ settings, joinedCount, started, onComplete, onSave }: {
   settings: Settings;
+  joinedCount: number;
+  started: boolean;
   onComplete: () => void;
   onSave?: (settings: Settings) => Promise<void>;
 }) {
@@ -38,6 +40,7 @@ export function GameSettings({ settings, onComplete, onSave }: {
   const allowNavigation = usePreventRemove(pending);
   const [error, setError] = useState<string>();
   const values = onSave ? draft : settings;
+  const canEditSetup = !!onSave && !started;
   const { expectedPlayerCount, minionCount, unavailableAllowance } = values;
   const minimumForRoles = minimumPlayersForRoleBalance(values);
   const counts = roleBreakdown(values);
@@ -71,14 +74,15 @@ export function GameSettings({ settings, onComplete, onSave }: {
       {!onSave && <ThemedText tone="muted">Only the organizer can edit these settings.</ThemedText>}
       <View style={{ gap: space.sm }}>
         <ThemedText variant="heading" accessibilityRole="header">Players and roles</ThemedText>
-        <CountField label="Total Players" value={expectedPlayerCount} min={minimumPlayers} disabled={pending}
-          onChange={onSave && ((value) => change('expectedPlayerCount', value))} />
+        <CountField label="Expected Player Count" value={expectedPlayerCount} min={minimumPlayers} disabled={pending}
+          hint={`${joinedCount} joined`} onChange={canEditSetup ? (value) => change('expectedPlayerCount', value) : undefined} />
+        {started && <ThemedText tone="muted">Player count, role counts, and ballot visibility are locked after Start.</ThemedText>}
         {roles.map((role) => {
           const recommended = recommendations[role];
-          const hint = onSave && recommended !== undefined ? `${recommended} recommended for ${expectedPlayerCount} players` : undefined;
+          const hint = !started && onSave && recommended !== undefined ? `${recommended} recommended for ${expectedPlayerCount} players` : undefined;
           return (
             <CountField key={role} label={roleLabels[role]} value={counts[role] < 0 ? null : counts[role]} hint={hint} showStepper disabled={pending}
-              onChange={onSave && role === 'minion' ? (value) => change('minionCount', value) : undefined} />
+              onChange={canEditSetup && role === 'minion' ? (value) => change('minionCount', value) : undefined} />
           );
         })}
         {expectedPlayerCount < minimumForRoles && (
@@ -97,7 +101,7 @@ export function GameSettings({ settings, onComplete, onSave }: {
         )}
         <View style={{ gap: space.xs }}>
           <ThemedText variant="label">Ballot visibility</ThemedText>
-          {onSave ? (
+          {canEditSetup ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm }}>
               {(['anonymous', 'public'] as const).map((option) => (
                 <LobbyButton compact key={option} label={visibilityOptions[option]} selected={values.ballotVisibility === option}

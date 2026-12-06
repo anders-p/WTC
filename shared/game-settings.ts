@@ -26,6 +26,8 @@ export const defaultGameSettings: GameSettings = {
   ballotVisibility: 'anonymous',
 };
 
+export const lockedGameSettings = ['expectedPlayerCount', 'minionCount', 'ballotVisibility'] as const;
+
 export function roleBreakdown({ expectedPlayerCount, minionCount }: GameSettings) {
   const psychopath = 1;
   const normie = expectedPlayerCount - psychopath - minionCount;
@@ -35,4 +37,13 @@ export function roleBreakdown({ expectedPlayerCount, minionCount }: GameSettings
 export function minimumPlayersForRoleBalance(settings: GameSettings) {
   const { psychopath, minion } = roleBreakdown(settings);
   return 2 * (psychopath + minion) + 1;
+}
+
+export function startGameBlocker(settings: GameSettings, joinedCount: number) {
+  if (settings.expectedPlayerCount < minimumPlayersForRoleBalance(settings)) {
+    return 'Fix the role split in Game Settings before starting.';
+  }
+  if (joinedCount !== settings.expectedPlayerCount) {
+    return `Start requires exactly ${settings.expectedPlayerCount} players. ${joinedCount} joined.`;
+  }
 }

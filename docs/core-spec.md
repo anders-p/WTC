@@ -14,6 +14,7 @@ See [GLOSSARY.md](../GLOSSARY.md) for game terms.
 - Starting locks the roster, Expected Player Count, Minion count, and ballot visibility, and assigns roles privately. There are no joins or player removals after Start in the first version.
 - In local Developer Mode only, the organizer chooses a simulated player count when creating a Test Lobby. It defaults to five, can be zero, and cannot be edited after creation. Simulated players join one at a time and count toward the expected roster just like other players; scheduled joins cannot add players after Start.
 - The Psychopath and Minions see their own roles and who their teammates are. Normies see only their own role. The organizer can play; managing the game does not grant extra role knowledge.
+- In an active game, the player list shows each player’s last known living/dead status to the viewer. A player can save private Notes and an optional Suspicion (Normie, Minion, or Psychopath) for each entry. These are saved with the viewer’s game seat, are never shared even with the organizer, and do not affect actual roles or game rules.
 
 ## 2. Kills, death, and Targets
 

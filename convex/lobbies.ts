@@ -1,11 +1,12 @@
 import { paginationOptsValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
-import { defaultGameSettings, defaultSimulatedPlayerCount } from '../shared/game-settings';
+import { defaultGameSettings, defaultSimulatedPlayerCount, lockedGameSettings, startGameBlocker } from '../shared/game-settings';
+import { maxNoteLength } from '../shared/player-notes';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { env, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 
-import { gameSettingsValidator, validateLobbySettings } from './gameSettings';
+import { gameSettingsValidator, roleValidator, validateLobbySettings } from './gameSettings';
 const seatTokenPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const playerArgs = { username: v.string(), seatToken: v.string() };
 
@@ -50,6 +51,9 @@ async function addPlayer(
   rawUsername: string,
   player: { seatToken: string; organizer: boolean } | { simulated: true },
 ) {
+  const lobby = await ctx.db.get('lobbies', lobbyId);
+  if (!lobby) throw new ConvexError('This lobby is no longer available.');
+  if (lobby.started) throw new ConvexError('This game has already started.');
   const username = rawUsername.trim().normalize('NFC');
   if (!username || username.length > 24 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(username)) {
     throw new ConvexError('Enter a username of 1 to 24 characters, without line breaks or control characters.');
@@ -60,8 +64,6 @@ async function addPlayer(
   if ('seatToken' in player && (!seatTokenPattern.test(player.seatToken) || await bySeat(ctx, player.seatToken))) {
     throw new ConvexError('Could not use this seat token. Try again.');
   }
-  const lobby = await ctx.db.get('lobbies', lobbyId);
-  if (!lobby) throw new ConvexError('This lobby is no longer available.');
   const playerCount = await countPlayers(ctx, lobby);
   await ctx.db.insert('lobbyPlayers', {
     lobbyId,
@@ -109,6 +111,7 @@ export const leave = mutation({
     if (!seat) return;
     const lobby = await ctx.db.get('lobbies', seat.lobbyId);
     if (!lobby) return;
+    if (lobby.started) throw new ConvexError('Players cannot leave after the game starts.');
     if (seat.organizer) {
       // Removing the lobby immediately revokes access and stops scheduled simulated joins.
       await ctx.db.delete('lobbies', lobby._id);
@@ -138,10 +141,14 @@ export const get = query({
     const seat = await bySeat(ctx, seatToken);
     if (!seat) return null;
     const lobby = await ctx.db.get('lobbies', seat.lobbyId);
-    return lobby && {
-      code: lobby.code, test: lobby.test, viewerId: seat._id, organizer: seat.organizer,
+    if (!lobby) return null;
+    const shared = {
+      test: lobby.test, viewerId: seat._id, organizer: seat.organizer,
       playerCount: await countPlayers(ctx, lobby), settings: lobby.settings ?? defaultGameSettings,
     };
+    return lobby.started
+      ? { ...shared, started: true as const, settingsChangedAt: lobby.settingsChangedAt }
+      : { ...shared, started: false as const, code: lobby.code };
   },
 });
 
@@ -153,7 +160,55 @@ export const updateSettings = mutation({
     const lobby = await ctx.db.get('lobbies', seat.lobbyId);
     if (!lobby) throw new ConvexError('This lobby is no longer available.');
     validateLobbySettings(settings);
-    await ctx.db.patch('lobbies', lobby._id, { settings, playerCount: await countPlayers(ctx, lobby) });
+    const previous = lobby.settings ?? defaultGameSettings;
+    if (lobby.started && lockedGameSettings.some((key) => settings[key] !== previous[key])) {
+      throw new ConvexError('Expected Player Count, Minion count, and ballot visibility are locked after Start.');
+    }
+    if (lobby.started && !Object.keys(settings).some((key) => settings[key as keyof typeof settings] !== previous[key as keyof typeof settings])) return;
+    await ctx.db.patch('lobbies', lobby._id, {
+      settings, playerCount: await countPlayers(ctx, lobby),
+      ...(lobby.started ? { settingsChangedAt: Date.now() } : {}),
+    });
+  },
+});
+
+export const start = mutation({
+  args: { seatToken: v.string() },
+  handler: async (ctx, { seatToken }) => {
+    const seat = await bySeat(ctx, seatToken);
+    if (!seat?.organizer) throw new ConvexError('Only the organizer can start the game.');
+    const lobby = await ctx.db.get('lobbies', seat.lobbyId);
+    if (!lobby) throw new ConvexError('This lobby is no longer available.');
+    if (lobby.started) throw new ConvexError('This game has already started.');
+    const settings = lobby.settings ?? defaultGameSettings;
+    const blocker = startGameBlocker(settings, await countPlayers(ctx, lobby));
+    if (blocker) throw new ConvexError(blocker);
+
+    const players = await ctx.db.query('lobbyPlayers').withIndex('by_lobby', (q) => q.eq('lobbyId', lobby._id)).collect();
+    // Shuffle all seats uniformly before assigning each configured role.
+    for (let i = players.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [players[i], players[j]] = [players[j], players[i]];
+    }
+    await Promise.all(players.map((player, i) => ctx.db.patch('lobbyPlayers', player._id, {
+      role: i === 0 ? 'psychopath' : i <= settings.minionCount ? 'minion' : 'normie',
+    })));
+    await ctx.db.patch('lobbies', lobby._id, { started: true });
+  },
+});
+
+export const myRole = query({
+  args: { seatToken: v.string() },
+  handler: async (ctx, { seatToken }) => {
+    const seat = await bySeat(ctx, seatToken);
+    if (!seat?.role || !(await ctx.db.get('lobbies', seat.lobbyId))?.started) return null;
+    if (seat.role === 'normie') return { role: seat.role, teammates: [] };
+    const players = await ctx.db.query('lobbyPlayers').withIndex('by_lobby', (q) => q.eq('lobbyId', seat.lobbyId)).collect();
+    return {
+      role: seat.role,
+      teammates: players.filter((player) => player._id !== seat._id && (player.role === 'psychopath' || player.role === 'minion'))
+        .map((player) => player.username),
+    };
   },
 });
 
@@ -172,11 +227,61 @@ export const roster = query({
   },
 });
 
+function noteFor(ctx: QueryCtx, viewerId: Id<'lobbyPlayers'>, targetId: Id<'lobbyPlayers'>) {
+  return ctx.db.query('playerNotes').withIndex('by_viewer_and_target', (q) =>
+    q.eq('viewerId', viewerId).eq('targetId', targetId),
+  ).unique();
+}
+
+export const gameRoster = query({
+  args: { seatToken: v.string(), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { seatToken, paginationOpts }) => {
+    const viewer = await bySeat(ctx, seatToken);
+    if (!viewer || !(await ctx.db.get('lobbies', viewer.lobbyId))?.started) {
+      return { page: [], isDone: true, continueCursor: '' };
+    }
+    const result = await ctx.db.query('lobbyPlayers').withIndex('by_lobby', (q) => q.eq('lobbyId', viewer.lobbyId))
+      .paginate({ ...paginationOpts, numItems: Math.min(paginationOpts.numItems, 50) });
+    const page = await Promise.all(result.page.map(async ({ _id, username, simulated, death }) => {
+      const note = await noteFor(ctx, viewer._id, _id);
+      return {
+        _id, username, simulated, you: _id === viewer._id,
+        // An unrevealed death is visible only to the dead player.
+        status: death === 'public' || (death === 'hidden' && _id === viewer._id) ? 'dead' as const : 'alive' as const,
+        notes: note?.notes ?? '', suspectedRole: note?.suspectedRole,
+      };
+    }));
+    return { ...result, page };
+  },
+});
+
+export const savePlayerNote = mutation({
+  args: { seatToken: v.string(), targetId: v.id('lobbyPlayers'), notes: v.string(), suspectedRole: v.optional(roleValidator) },
+  handler: async (ctx, { seatToken, targetId, notes, suspectedRole }) => {
+    const viewer = await bySeat(ctx, seatToken);
+    if (!viewer || !(await ctx.db.get('lobbies', viewer.lobbyId))?.started) {
+      throw new ConvexError('An active game seat is required to save Notes.');
+    }
+    const target = await ctx.db.get('lobbyPlayers', targetId);
+    if (!target || target.lobbyId !== viewer.lobbyId) throw new ConvexError('This player is not in your game.');
+    if (notes.length > maxNoteLength) throw new ConvexError(`Notes must be ${maxNoteLength} characters or fewer.`);
+
+    const previous = await noteFor(ctx, viewer._id, targetId);
+    if (!notes.trim() && !suspectedRole) {
+      if (previous) await ctx.db.delete('playerNotes', previous._id);
+    } else if (previous) {
+      await ctx.db.patch('playerNotes', previous._id, { notes, suspectedRole });
+    } else {
+      await ctx.db.insert('playerNotes', { viewerId: viewer._id, targetId, notes, suspectedRole });
+    }
+  },
+});
+
 export const joinSimulatedPlayer = internalMutation({
   args: { lobbyId: v.id('lobbies'), number: v.number() },
   handler: async (ctx, { lobbyId, number }) => {
     const lobby = await ctx.db.get('lobbies', lobbyId);
-    if (!developerModeEnabled() || !lobby?.test) return;
+    if (!developerModeEnabled() || !lobby?.test || lobby.started) return;
     const botCount = lobby.simulatedPlayerCount ?? 4; // Previously scheduled Test Lobbies used four.
     if (number > botCount) return;
     const base = `Bot ${number}`;

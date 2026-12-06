@@ -11,8 +11,8 @@ export default function LobbyRoute() {
   const confirming = useRef(false);
   const [leaveError, setLeaveError] = useState<string>();
 
-  const allowNavigation = usePreventRemove(!!seatToken, () => {
-    if (!lobby || confirming.current) return;
+  const allowNavigation = usePreventRemove(!!seatToken && !lobby?.started, () => {
+    if (!lobby || lobby.started || confirming.current) return;
     confirming.current = true;
     const title = lobby.organizer ? 'End Lobby' : 'Leave Lobby';
     const message = lobby.organizer
@@ -41,13 +41,13 @@ export default function LobbyRoute() {
   });
 
   useEffect(() => {
-    if (focused && !seatToken) {
+    if (focused && (!seatToken || lobby?.started)) {
       allowNavigation();
       router.dismissTo('/');
     }
-  }, [allowNavigation, focused, router, seatToken]);
+  }, [allowNavigation, focused, lobby?.started, router, seatToken]);
 
-  if (!seatToken || lobby === null) return null;
+  if (!seatToken || lobby === null || lobby?.started) return null;
   return <LobbyRoom seatToken={seatToken} lobby={lobby} notSaved={notSaved} leaveError={leaveError}
     onSettings={() => router.push('/game-settings')} />;
 }

@@ -1,9 +1,10 @@
-import { usePaginatedQuery } from 'convex/react';
+import { useMutation, usePaginatedQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
+import { ConvexError } from 'convex/values';
 import { useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { api } from '../../convex/_generated/api';
-import { minimumPlayersForRoleBalance } from '../../shared/game-settings';
+import { startGameBlocker } from '../../shared/game-settings';
 import { AppIcon } from './app-icon';
 import { useAppAppearance } from './appearance-provider';
 import { LobbyButton } from './lobby-button';
@@ -16,7 +17,7 @@ const pageSize = 20;
 
 export function LobbyRoom({ seatToken, lobby, notSaved, leaveError, onSettings }: {
   seatToken: string;
-  lobby: NonNullable<FunctionReturnType<typeof api.lobbies.get>> | undefined;
+  lobby: Extract<FunctionReturnType<typeof api.lobbies.get>, { started: false }> | undefined;
   notSaved: boolean;
   leaveError?: string;
   onSettings: () => void;
@@ -26,6 +27,22 @@ export function LobbyRoom({ seatToken, lobby, notSaved, leaveError, onSettings }
     api.lobbies.roster, lobby ? { seatToken } : 'skip', { initialNumItems: pageSize },
   );
   const [shareFailed, setShareFailed] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string>();
+  const start = useMutation(api.lobbies.start);
+  const blocker = lobby && startGameBlocker(lobby.settings, lobby.playerCount);
+
+  async function startGame() {
+    if (!lobby?.organizer || blocker || starting) return;
+    setStarting(true);
+    setStartError(undefined);
+    try {
+      await start({ seatToken });
+    } catch (err) {
+      setStartError(err instanceof ConvexError && typeof err.data === 'string' ? err.data : 'Could not start the game. Try again.');
+      setStarting(false);
+    }
+  }
 
   async function shareCode(code: string) {
     setShareFailed(false);
@@ -76,8 +93,10 @@ export function LobbyRoom({ seatToken, lobby, notSaved, leaveError, onSettings }
             onLoadMore={status === 'CanLoadMore' || status === 'LoadingMore' ? () => loadMore(pageSize) : undefined}
           />
           <View style={{ gap: space.sm }}>
-            {lobby.settings.expectedPlayerCount < minimumPlayersForRoleBalance(lobby.settings) && (
-              <ThemedText tone="danger">The role split needs attention in Game Settings.</ThemedText>
+            {blocker && <ThemedText tone="muted" accessibilityLiveRegion="polite">{blocker}</ThemedText>}
+            {startError && <ThemedText tone="danger" accessibilityRole="alert">{startError}</ThemedText>}
+            {lobby.organizer && (
+              <LobbyButton label={starting ? 'Starting…' : 'Start Game'} primary disabled={starting || !!blocker} onPress={() => void startGame()} />
             )}
             <LobbyButton label="Game Settings" icon="settings" onPress={onSettings} />
           </View>

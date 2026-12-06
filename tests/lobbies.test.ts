@@ -13,7 +13,7 @@ async function createLobby(t: TestConvex<typeof schema>, username: string, test 
   const seatToken = randomUUID();
   await t.mutation(api.lobbies.create, { username, seatToken, test, simulatedPlayerCount });
   const lobby = await t.query(api.lobbies.get, { seatToken });
-  if (!lobby) throw new Error('Organizer could not resume their seat.');
+  if (!lobby || lobby.started) throw new Error('Organizer could not resume their lobby seat.');
   return { ...lobby, seatToken };
 }
 
@@ -31,7 +31,7 @@ it('creates separate lobbies and shares only lobby-scoped roster data with membe
   const seatToken = randomUUID();
   await t.mutation(api.lobbies.join, { code: ` ${alice.code} `, username: 'Bob', seatToken });
   const bob = await t.query(api.lobbies.get, { seatToken });
-  expect(bob?.code).toBe(alice.code);
+  expect(bob).toMatchObject({ code: alice.code, started: false });
 
   const roster = await t.query(api.lobbies.roster, { seatToken, paginationOpts });
   expect(roster.page).toEqual([
@@ -137,6 +137,161 @@ it('derives the remaining Normie seats and requires a strict Normie majority', (
   expect(roleBreakdown(draft)).toEqual({ psychopath: 1, minion: 3, normie: 4 });
   expect(minimumPlayersForRoleBalance(draft)).toBe(9);
   expect(minimumPlayersForRoleBalance({ ...draft, minionCount: 0 })).toBeLessThanOrEqual(4);
+});
+
+it('blocks Start for non-organizers, a mismatched roster in either direction, or an invalid role split', async () => {
+  const t = convexTest(schema, modules);
+  const { code, seatToken } = await createLobby(t, 'Alice');
+  const start = (token = seatToken) => t.mutation(api.lobbies.start, { seatToken: token });
+  await expect(start()).rejects.toThrow('exactly 6 players');
+  const bob = randomUUID();
+  await t.mutation(api.lobbies.join, { code, username: 'Bob', seatToken: bob });
+  await expect(start(bob)).rejects.toThrow('Only the organizer');
+  for (const username of ['Carol', 'Dave', 'Eve']) {
+    await t.mutation(api.lobbies.join, { code, username, seatToken: randomUUID() });
+  }
+  const settings = { ...defaultGameSettings, expectedPlayerCount: 4, minionCount: 0 };
+  await t.mutation(api.lobbies.updateSettings, { seatToken, settings });
+  await expect(start()).rejects.toThrow('exactly 4 players');
+  await t.mutation(api.lobbies.updateSettings, { seatToken, settings: { ...settings, expectedPlayerCount: 5, minionCount: 2 } });
+  await expect(start()).rejects.toThrow('Fix the role split');
+  expect(await t.query(api.lobbies.myRole, { seatToken })).toBeNull();
+  expect(await t.query(api.lobbies.get, { seatToken })).toMatchObject({ started: false });
+});
+
+it.each([{ expectedPlayerCount: 4, minionCount: 0 }, { expectedPlayerCount: 9, minionCount: 3 }])(
+  'assigns private roles for $expectedPlayerCount players and $minionCount Minions and locks the roster',
+  async ({ expectedPlayerCount, minionCount }) => {
+    const t = convexTest(schema, modules);
+    const { code, seatToken } = await createLobby(t, 'Alice');
+    const settings = { ...defaultGameSettings, expectedPlayerCount, minionCount };
+    await t.mutation(api.lobbies.updateSettings, { seatToken, settings });
+    const players = [{ seatToken, username: 'Alice' }];
+    for (let i = 1; i < expectedPlayerCount; i++) {
+      const player = { username: `Player ${i}`, seatToken: randomUUID() };
+      await t.mutation(api.lobbies.join, { code, ...player });
+      players.push(player);
+    }
+    const getRoles = () => Promise.all(players.map(({ seatToken }) => t.query(api.lobbies.myRole, { seatToken })));
+    const sharedRoster = () => t.query(api.lobbies.roster, { seatToken, paginationOpts });
+    const before = await sharedRoster();
+    await t.mutation(api.lobbies.start, { seatToken });
+    const roles = await getRoles();
+    expect(roles.filter((assignment) => assignment?.role === 'psychopath')).toHaveLength(1);
+    expect(roles.filter((assignment) => assignment?.role === 'minion')).toHaveLength(minionCount);
+    expect(roles.filter((assignment) => assignment?.role === 'normie')).toHaveLength(expectedPlayerCount - minionCount - 1);
+    for (const [i, assignment] of roles.entries()) {
+      const role = assignment!.role;
+      const teammates = players.filter((_, j) => i !== j && roles[j]?.role !== 'normie').map((player) => player.username);
+      expect(assignment).toEqual({ role, teammates: role === 'normie' ? [] : teammates });
+      const game = await t.query(api.lobbies.get, { seatToken: players[i].seatToken });
+      expect(game).toMatchObject({ started: true, settings, playerCount: expectedPlayerCount });
+      expect(game).not.toHaveProperty('role');
+      expect(game).not.toHaveProperty('code');
+    }
+    expect(await t.query(api.lobbies.myRole, { seatToken: code })).toBeNull();
+    expect(await t.query(api.lobbies.myRole, { seatToken: randomUUID() })).toBeNull();
+    expect((await sharedRoster()).page).toEqual(before.page);
+    await expect(t.mutation(api.lobbies.start, { seatToken })).rejects.toThrow('already started');
+    await expect(t.mutation(api.lobbies.join, { code, username: 'Late player', seatToken: randomUUID() })).rejects.toThrow('already started');
+    for (const player of players.slice(0, 2)) {
+      await expect(t.mutation(api.lobbies.leave, { seatToken: player.seatToken })).rejects.toThrow('cannot leave');
+    }
+    expect(await getRoles()).toEqual(roles);
+
+    const changed = { ...settings, cooldownSeconds: 0 };
+    await expect(t.mutation(api.lobbies.updateSettings, { seatToken: players[1].seatToken, settings: changed })).rejects.toThrow('Only the organizer');
+    for (const lockedChange of [{ expectedPlayerCount: 10 }, { minionCount: 1 }, { ballotVisibility: 'public' as const }]) {
+      await expect(t.mutation(api.lobbies.updateSettings, { seatToken, settings: { ...changed, ...lockedChange } })).rejects.toThrow('locked after Start');
+    }
+    await t.mutation(api.lobbies.updateSettings, { seatToken, settings: changed });
+    expect(await t.query(api.lobbies.get, { seatToken: players[1].seatToken })).toMatchObject({ settings: changed, settingsChangedAt: expect.any(Number) });
+  },
+);
+
+async function fourPlayerGame(t: TestConvex<typeof schema>) {
+  const organizer = await createLobby(t, 'Alice');
+  await t.mutation(api.lobbies.updateSettings, {
+    seatToken: organizer.seatToken, settings: { ...defaultGameSettings, expectedPlayerCount: 4, minionCount: 0 },
+  });
+  const bobToken = randomUUID();
+  for (const username of ['Bob', 'Carol', 'Dave']) {
+    await t.mutation(api.lobbies.join, {
+      code: organizer.code, username, seatToken: username === 'Bob' ? bobToken : randomUUID(),
+    });
+  }
+  const bob = (await t.query(api.lobbies.get, { seatToken: bobToken }))!;
+  const start = () => t.mutation(api.lobbies.start, { seatToken: organizer.seatToken });
+  return { organizer, bobToken, bobId: bob.viewerId, start };
+}
+
+it('saves, updates, and clears only the viewer’s notes and suspicions in their active game', async () => {
+  const t = convexTest(schema, modules);
+  const { organizer, bobToken, bobId, start } = await fourPlayerGame(t);
+  const other = await createLobby(t, 'Elsewhere');
+  const save = (seatToken: string, notes: string, suspectedRole?: 'psychopath' | 'normie' | 'minion', targetId = organizer.viewerId) =>
+    t.mutation(api.lobbies.savePlayerNote, { seatToken, targetId, notes, suspectedRole });
+  const roster = async (seatToken: string) => (await t.query(api.lobbies.gameRoster, { seatToken, paginationOpts })).page;
+
+  expect(await roster(bobToken)).toEqual([]);
+  await expect(save(bobToken, 'Not yet', 'minion')).rejects.toThrow('active game seat');
+  await start();
+  expect(await roster(organizer.code)).toEqual([]);
+  expect(await roster(other.seatToken)).toEqual([]);
+  await expect(save(organizer.code, 'Not a real seat')).rejects.toThrow('active game seat');
+  await expect(save(bobToken, 'Outside this game', 'minion', other.viewerId)).rejects.toThrow('not in your game');
+  await expect(save(bobToken, 'x'.repeat(2001))).rejects.toThrow('2000 characters');
+
+  const before = await t.query(api.lobbies.myRole, { seatToken: organizer.seatToken });
+  await save(bobToken, 'Suspicious\nsecond line', 'psychopath');
+  await save(organizer.seatToken, 'Organizer’s own private note', 'normie', bobId);
+  const aliceIn = async (seatToken: string) => (await roster(seatToken)).find(({ _id }) => _id === organizer.viewerId);
+  expect(await aliceIn(bobToken)).toMatchObject({ username: 'Alice', notes: 'Suspicious\nsecond line', suspectedRole: 'psychopath' });
+  expect(await aliceIn(bobToken)).not.toHaveProperty('role');
+  const aliceOwnRow = await aliceIn(organizer.seatToken);
+  const bobOwnRow = (await roster(bobToken)).find(({ _id }) => _id === bobId);
+  for (const row of [aliceOwnRow, bobOwnRow]) {
+    expect(row?.notes).toBe('');
+    expect(row).not.toHaveProperty('suspectedRole');
+  }
+  expect(await t.query(api.lobbies.myRole, { seatToken: organizer.seatToken })).toEqual(before);
+
+  await save(bobToken, 'Still keeping this note');
+  expect((await aliceIn(bobToken))?.notes).toBe('Still keeping this note');
+  expect(await aliceIn(bobToken)).not.toHaveProperty('suspectedRole');
+  await save(bobToken, '  ');
+  expect((await aliceIn(bobToken))?.notes).toBe('');
+});
+
+it('shows an unrevealed death only to the dead player, then shows the public death to everyone', async () => {
+  const t = convexTest(schema, modules);
+  const { organizer, bobToken, bobId, start } = await fourPlayerGame(t);
+  await start();
+  const roster = (seatToken: string) => t.query(api.lobbies.gameRoster, { seatToken, paginationOpts });
+  const before = (await roster(organizer.seatToken)).page;
+  expect(before.every(({ status }) => status === 'alive')).toBe(true);
+  await t.run((ctx) => ctx.db.patch('lobbyPlayers', bobId, { death: 'hidden' }));
+  expect((await roster(organizer.seatToken)).page).toEqual(before);
+  expect((await roster(bobToken)).page.find(({ _id }) => _id === bobId)).toMatchObject({ status: 'dead', you: true });
+  await t.run((ctx) => ctx.db.patch('lobbyPlayers', bobId, { death: 'public' }));
+  expect((await roster(organizer.seatToken)).page.find(({ _id }) => _id === bobId)).toMatchObject({ status: 'dead', you: false });
+});
+
+it('counts simulated seats at Start and ignores scheduled joins after Start', async () => {
+  vi.stubEnv('CONVEX_CLOUD_URL', 'http://localhost:3210');
+  vi.useFakeTimers();
+  const t = convexTest(schema, modules);
+  const { seatToken } = await createLobby(t, 'Alice', true);
+  await t.mutation(api.lobbies.updateSettings, { seatToken, settings: { ...defaultGameSettings, expectedPlayerCount: 4, minionCount: 0 } });
+  for (let i = 0; i < 3; i++) {
+    await vi.advanceTimersByTimeAsync(1_500);
+    await t.finishInProgressScheduledFunctions();
+  }
+  await t.mutation(api.lobbies.start, { seatToken });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const seats = await t.run((ctx) => ctx.db.query('lobbyPlayers').collect());
+  expect(seats).toHaveLength(4);
+  expect(seats.filter((seat) => seat.simulated && seat.role)).toHaveLength(3);
 });
 
 it('lets a player leave without ending the lobby and rejoin only as a new seat', async () => {

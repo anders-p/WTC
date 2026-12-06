@@ -4,6 +4,7 @@ import { useAppAppearance } from './appearance-provider';
 
 const symbols = {
   menu: { ios: 'line.3.horizontal', android: 'menu', web: 'menu' },
+  back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   game: { ios: 'person.2', android: 'group', web: 'group' },
   rules: { ios: 'book', android: 'menu_book', web: 'menu_book' },

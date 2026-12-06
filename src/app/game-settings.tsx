@@ -16,6 +16,7 @@ export default function GameSettingsRoute() {
   }, [focused, router, seatToken]);
 
   if (!lobby || !seatToken) return null;
-  return <GameSettings settings={lobby.settings} onComplete={() => router.back()}
+  return <GameSettings key={String(lobby.started)} settings={lobby.settings} joinedCount={lobby.playerCount}
+    started={lobby.started} onComplete={() => router.back()}
     onSave={lobby.organizer ? async (settings) => { await updateSettings({ seatToken, settings }); } : undefined} />;
 }
