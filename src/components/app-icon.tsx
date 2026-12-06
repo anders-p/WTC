@@ -7,6 +7,7 @@ const symbols = {
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   game: { ios: 'person.2', android: 'group', web: 'group' },
+  play: { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' },
   rules: { ios: 'book', android: 'menu_book', web: 'menu_book' },
   settings: { ios: 'gearshape', android: 'settings', web: 'settings' },
   create: { ios: 'plus', android: 'add', web: 'add' },

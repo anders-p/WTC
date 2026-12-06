@@ -7,7 +7,7 @@ import { Page } from './page';
 import { ThemedText } from './themed-text';
 
 export function LobbyGame() {
-  const { seatToken, lobby, developerMode, ended, notSaved } = useLobbySession();
+  const { seatToken, lobby, developerMode, ended, notSaved, simulatedPlayer, switchSeat } = useLobbySession();
   const router = useRouter();
   const focused = useIsFocused();
 
@@ -17,7 +17,8 @@ export function LobbyGame() {
 
   if (seatToken && lobby?.started) {
     return <ActiveGame seatToken={seatToken} notSaved={notSaved} settingsChangedAt={lobby.settingsChangedAt}
-      onSettings={() => router.push('/game-settings')} />;
+      simulatedPlayer={simulatedPlayer} returnSeatId={simulatedPlayer ? lobby.viewerId : undefined}
+      onSwitchSeat={switchSeat} onSettings={() => router.push('/game-settings')} />;
   }
 
   if (seatToken) return <Page><ThemedText accessibilityLiveRegion="polite">Connecting to the lobby…</ThemedText></Page>;

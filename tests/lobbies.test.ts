@@ -277,6 +277,67 @@ it('shows an unrevealed death only to the dead player, then shows the public dea
   expect((await roster(organizer.seatToken)).page.find(({ _id }) => _id === bobId)).toMatchObject({ status: 'dead', you: false });
 });
 
+it('switches role, roster visibility and notes only for the local Test Lobby organizer', async () => {
+  vi.stubEnv('CONVEX_CLOUD_URL', 'http://localhost:3210');
+  vi.useFakeTimers();
+  const t = convexTest(schema, modules);
+  const { code, seatToken, viewerId } = await createLobby(t, 'Alice', true, 2);
+  const other = await createLobby(t, 'Elsewhere', true, 1);
+  const bobToken = randomUUID();
+  await t.mutation(api.lobbies.join, { code, username: 'Bob', seatToken: bobToken });
+  await t.mutation(api.lobbies.updateSettings, { seatToken, settings: { ...defaultGameSettings, expectedPlayerCount: 4, minionCount: 0 } });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  const roster = (token: string) => t.query(api.lobbies.roster, { seatToken: token, paginationOpts });
+  const [{ _id: botId }, { _id: secondBotId }] = (await roster(seatToken)).page.filter((player) => player.simulated);
+  const foreignBot = (await roster(other.seatToken)).page.find((player) => player.simulated)!;
+  const bob = (await roster(seatToken)).page.find((player) => player.username === 'Bob')!;
+  const ownSeat = { seatToken };
+  const botSeat = { seatToken, simulatedPlayerId: botId };
+  type GameSeat = { seatToken: string; simulatedPlayerId?: typeof botId };
+  const readRole = (seat: GameSeat) => t.query(api.lobbies.myRole, seat);
+  const readRoster = async (seat: GameSeat) =>
+    (await t.query(api.lobbies.gameRoster, { ...seat, paginationOpts })).page;
+  const save = (seat: GameSeat, notes: string) =>
+    t.mutation(api.lobbies.savePlayerNote, { ...seat, targetId: bob._id, notes });
+  const expectDenied = async (seat: typeof botSeat) => {
+    expect(await readRole(seat)).toBeNull();
+    expect(await readRoster(seat)).toEqual([]);
+    await expect(save(seat, 'Not permitted')).rejects.toThrow('active game seat');
+  };
+
+  await expectDenied(botSeat);
+  await t.mutation(api.lobbies.start, ownSeat);
+  await t.run(async (ctx) => {
+    for (const id of [viewerId, bob._id, secondBotId]) await ctx.db.patch('lobbyPlayers', id, { role: 'normie' });
+    await ctx.db.patch('lobbyPlayers', botId, { role: 'psychopath' });
+    await ctx.db.patch('lobbyPlayers', secondBotId, { death: 'hidden' });
+  });
+  expect(await readRole(botSeat)).toEqual({ role: 'psychopath', teammates: [] });
+  expect(await readRole(ownSeat)).toEqual({ role: 'normie', teammates: [] });
+  await save(botSeat, 'Bot’s private note');
+  await save(ownSeat, 'Alice’s private note');
+  const secondBotSeat = { seatToken, simulatedPlayerId: secondBotId };
+  for (const [seat, activeId, status, notes] of [
+    [botSeat, botId, 'alive', 'Bot’s private note'],
+    [secondBotSeat, secondBotId, 'dead', ''],
+    [ownSeat, viewerId, 'alive', 'Alice’s private note'],
+  ] as const) {
+    const players = await readRoster(seat);
+    expect(players.filter((player) => player.you).map((player) => player._id)).toEqual([activeId]);
+    expect(players.find(({ _id }) => _id === secondBotId)?.status).toBe(status);
+    expect(players.find(({ _id }) => _id === bob._id)?.notes).toBe(notes);
+  }
+
+  await expectDenied({ ...botSeat, seatToken: bobToken });
+  await expectDenied({ ...botSeat, seatToken: randomUUID() });
+  await expectDenied({ ...botSeat, simulatedPlayerId: bob._id });
+  await expectDenied({ ...botSeat, simulatedPlayerId: foreignBot._id });
+  vi.stubEnv('CONVEX_CLOUD_URL', 'https://example.convex.cloud');
+  await expectDenied(botSeat);
+  expect(await readRole(ownSeat)).toEqual({ role: 'normie', teammates: [] });
+});
+
 it('counts simulated seats at Start and ignores scheduled joins after Start', async () => {
   vi.stubEnv('CONVEX_CLOUD_URL', 'http://localhost:3210');
   vi.useFakeTimers();

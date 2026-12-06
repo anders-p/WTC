@@ -1,4 +1,5 @@
 import { useMutation } from 'convex/react';
+import type { FunctionArgs } from 'convex/server';
 import { ConvexError } from 'convex/values';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -13,8 +14,8 @@ import { ThemedText } from './themed-text';
 
 const roles = Object.keys(suspicionLabels) as SuspectedRole[];
 
-export function PlayerNoteDialog({ seatToken, player, onClose }: {
-  seatToken: string;
+export function PlayerNoteDialog({ gameSeat, player, onClose }: {
+  gameSeat: FunctionArgs<typeof api.lobbies.myRole>;
   player: { _id: Id<'lobbyPlayers'>; username: string; notes: string; suspectedRole?: SuspectedRole };
   onClose: () => void;
 }) {
@@ -31,7 +32,7 @@ export function PlayerNoteDialog({ seatToken, player, onClose }: {
     setSaving(true);
     setError(undefined);
     try {
-      await saveNote({ seatToken, targetId: player._id, notes, suspectedRole });
+      await saveNote({ ...gameSeat, targetId: player._id, notes, suspectedRole });
       onClose();
     } catch (err) {
       setError(err instanceof ConvexError && typeof err.data === 'string' ? err.data : 'Could not save your notes. Try again.');

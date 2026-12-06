@@ -7,6 +7,12 @@ An in-person social deduction game with a companion app for roles, game state, a
 **Lobby**:
 The pre-game space where the organizer and players gather before the game starts. Players join with a code shared by the organizer.
 
+**Test Lobby**:
+A **Lobby** created in local Developer Mode for testing a game, with or without **Simulated Players**.
+
+**Simulated Player**:
+A player in a **Test Lobby** who is not enrolled by another person. The organiser can switch into that player’s seat to see and act as that player.
+
 **Game Settings**:
 The configurable rules for one game, set in its **Lobby** and, where allowed, changed during play. They do not carry over to another game.
 

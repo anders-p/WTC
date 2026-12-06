@@ -3,6 +3,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../convex/_generated/api';
+import type { Id } from '../../convex/_generated/dataModel';
 import type { LobbyAction } from './lobby-form';
 
 export function LobbySessionProvider({ backendUrl, children }: { backendUrl: string; children: ReactNode }) {
@@ -18,6 +19,7 @@ function useSession(backendUrl: string) {
       return null;
     }
   });
+  const [selectedSeat, setSelectedSeat] = useState<{ _id: Id<'lobbyPlayers'>; username: string }>();
   const [notSaved, setNotSaved] = useState(false);
   const [ended, setEnded] = useState(false);
   const leaving = useRef(false);
@@ -35,6 +37,7 @@ function useSession(backendUrl: string) {
       // The server no longer accepts this seat even if storage can't be cleared.
     }
     setSeatToken(null);
+    setSelectedSeat(undefined);
     setEnded(true);
   }, [lobby, seatToken, storageKey]);
 
@@ -68,7 +71,12 @@ function useSession(backendUrl: string) {
     }
   }
 
-  return { seatToken, lobby, developerMode, notSaved, ended, enter, leave };
+  const canSwitchSeats = developerMode && lobby?.started && lobby.test && lobby.organizer;
+  return {
+    seatToken, lobby, developerMode, notSaved, ended, enter, leave,
+    simulatedPlayer: canSwitchSeats ? selectedSeat : undefined,
+    switchSeat: canSwitchSeats ? setSelectedSeat : undefined,
+  };
 }
 
 const LobbySessionContext = createContext<ReturnType<typeof useSession> | null>(null);

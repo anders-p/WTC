@@ -6,7 +6,7 @@ import { GameSettings } from '@/components/game-settings';
 import { useLobbySession } from '@/components/lobby-session-provider';
 
 export default function GameSettingsRoute() {
-  const { seatToken, lobby } = useLobbySession();
+  const { seatToken, lobby, simulatedPlayer } = useLobbySession();
   const updateSettings = useMutation(api.lobbies.updateSettings);
   const router = useRouter();
   const focused = useIsFocused();
@@ -18,5 +18,5 @@ export default function GameSettingsRoute() {
   if (!lobby || !seatToken) return null;
   return <GameSettings key={String(lobby.started)} settings={lobby.settings} joinedCount={lobby.playerCount}
     started={lobby.started} onComplete={() => router.back()}
-    onSave={lobby.organizer ? async (settings) => { await updateSettings({ seatToken, settings }); } : undefined} />;
+    onSave={lobby.organizer && !simulatedPlayer ? async (settings) => { await updateSettings({ seatToken, settings }); } : undefined} />;
 }

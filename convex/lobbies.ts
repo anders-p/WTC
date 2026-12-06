@@ -31,6 +31,22 @@ function bySeat(ctx: QueryCtx, seatToken: string) {
   return ctx.db.query('lobbyPlayers').withIndex('by_seat_token', (q) => q.eq('seatToken', seatToken)).unique();
 }
 
+const gameSeatArgs = { seatToken: v.string(), simulatedPlayerId: v.optional(v.id('lobbyPlayers')) };
+
+async function activeGameSeat(ctx: QueryCtx, { seatToken, simulatedPlayerId }: {
+  seatToken: string;
+  simulatedPlayerId?: Id<'lobbyPlayers'>;
+}) {
+  const seat = await bySeat(ctx, seatToken);
+  if (!seat) return null;
+  const lobby = await ctx.db.get('lobbies', seat.lobbyId);
+  if (!lobby?.started) return null;
+  if (!simulatedPlayerId) return seat;
+  if (!developerModeEnabled() || !lobby.test || !seat.organizer) return null;
+  const simulated = await ctx.db.get('lobbyPlayers', simulatedPlayerId);
+  return simulated?.simulated && simulated.lobbyId === seat.lobbyId ? simulated : null;
+}
+
 function byUsername(ctx: MutationCtx, lobbyId: Id<'lobbies'>, username: string) {
   return ctx.db.query('lobbyPlayers').withIndex('by_lobby_and_username', (q) =>
     q.eq('lobbyId', lobbyId).eq('usernameKey', username.toLowerCase()),
@@ -198,10 +214,10 @@ export const start = mutation({
 });
 
 export const myRole = query({
-  args: { seatToken: v.string() },
-  handler: async (ctx, { seatToken }) => {
-    const seat = await bySeat(ctx, seatToken);
-    if (!seat?.role || !(await ctx.db.get('lobbies', seat.lobbyId))?.started) return null;
+  args: gameSeatArgs,
+  handler: async (ctx, args) => {
+    const seat = await activeGameSeat(ctx, args);
+    if (!seat?.role) return null;
     if (seat.role === 'normie') return { role: seat.role, teammates: [] };
     const players = await ctx.db.query('lobbyPlayers').withIndex('by_lobby', (q) => q.eq('lobbyId', seat.lobbyId)).collect();
     return {
@@ -234,10 +250,10 @@ function noteFor(ctx: QueryCtx, viewerId: Id<'lobbyPlayers'>, targetId: Id<'lobb
 }
 
 export const gameRoster = query({
-  args: { seatToken: v.string(), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { seatToken, paginationOpts }) => {
-    const viewer = await bySeat(ctx, seatToken);
-    if (!viewer || !(await ctx.db.get('lobbies', viewer.lobbyId))?.started) {
+  args: { ...gameSeatArgs, paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts, ...gameSeat }) => {
+    const viewer = await activeGameSeat(ctx, gameSeat);
+    if (!viewer) {
       return { page: [], isDone: true, continueCursor: '' };
     }
     const result = await ctx.db.query('lobbyPlayers').withIndex('by_lobby', (q) => q.eq('lobbyId', viewer.lobbyId))
@@ -256,10 +272,10 @@ export const gameRoster = query({
 });
 
 export const savePlayerNote = mutation({
-  args: { seatToken: v.string(), targetId: v.id('lobbyPlayers'), notes: v.string(), suspectedRole: v.optional(roleValidator) },
-  handler: async (ctx, { seatToken, targetId, notes, suspectedRole }) => {
-    const viewer = await bySeat(ctx, seatToken);
-    if (!viewer || !(await ctx.db.get('lobbies', viewer.lobbyId))?.started) {
+  args: { ...gameSeatArgs, targetId: v.id('lobbyPlayers'), notes: v.string(), suspectedRole: v.optional(roleValidator) },
+  handler: async (ctx, { targetId, notes, suspectedRole, ...gameSeat }) => {
+    const viewer = await activeGameSeat(ctx, gameSeat);
+    if (!viewer) {
       throw new ConvexError('An active game seat is required to save Notes.');
     }
     const target = await ctx.db.get('lobbyPlayers', targetId);
